@@ -73,8 +73,8 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Refresh the file tree and preserve folder expand/collapse state.
 
 ## Phase 9: Project Launcher Screen (`start.sh` Flow)
-- [ ] Update `start.sh` so it passes the target directory to the backend/launcher (supporting both a launcher mode and direct CLI overrides if needed).
-- [ ] Add backend endpoints to inspect project state and initialize it safely:
+- [x] Update `start.sh` so it passes the target directory to the backend/launcher (supporting both a launcher mode and direct CLI overrides if needed).
+- [x] Add backend endpoints to inspect project state and initialize it safely:
   - `GET /api/project/status` (checks whether the target folder exists, is empty, or already has `main.tex`).
   - `POST /api/project/init` accepting `mode`:
     - `"blank"`: creates an empty `main.tex` (without overwriting existing files unless explicitly allowed).

@@ -30,6 +30,7 @@ ALLOWED_COMPILERS: dict[str, list[str]] = {
 }
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = REPO_ROOT / "public"
+SAMPLE_PROJECT_DIR = REPO_ROOT / "sample-project"
 
 EXCLUDED_DIRS = {".build", "__pycache__", ".git", ".venv"}
 EXCLUDED_SUFFIXES = {
@@ -166,9 +167,12 @@ class LocalLatexServer(ThreadingHTTPServer):
         server_address: tuple[str, int],
         project_dir: Path,
         public_dir: Path,
+        launcher: bool = False,
     ) -> None:
         self.project_dir = project_dir
         self.public_dir = public_dir
+        self.launcher_enabled = launcher
+        self.launcher_pending = launcher
         self.compile_lock = threading.Lock()
         super().__init__(server_address, LocalLatexHandler)
 
@@ -180,6 +184,9 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
+        if parsed.path == "/api/project/status":
+            self._handle_get_project_status()
+            return
         if parsed.path == "/api/files":
             self._handle_get_files()
             return
@@ -196,6 +203,9 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlsplit(self.path)
+        if parsed.path == "/api/project/init":
+            self._handle_post_project_init()
+            return
         if parsed.path == "/api/file":
             self._handle_post_file()
             return
@@ -216,6 +226,245 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
             self._handle_delete_file(parsed.query)
             return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
+
+    def _handle_get_project_status(self) -> None:
+        project_dir = self.server.project_dir
+        exists = project_dir.exists()
+        is_dir = project_dir.is_dir() if exists else False
+        is_empty = True
+        has_main_tex = False
+        file_count = 0
+        readable = True
+        error_msg = None
+
+        if exists and is_dir:
+            try:
+                visible_entries = [
+                    p
+                    for p in project_dir.iterdir()
+                    if p.name not in EXCLUDED_DIRS and not p.name.startswith(".")
+                ]
+                is_empty = len(visible_entries) == 0
+                has_main_tex = (project_dir / MAIN_TEX_FILE).is_file()
+                _, flat_files = build_file_tree(project_dir)
+                file_count = len(flat_files)
+            except PermissionError:
+                readable = False
+                error_msg = f"Permission denied reading directory: {project_dir}"
+            except OSError as exc:
+                readable = False
+                error_msg = f"Could not inspect directory: {exc.strerror or exc}"
+
+        is_sample_project = project_dir.resolve() == SAMPLE_PROJECT_DIR.resolve()
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "launcher": self.server.launcher_enabled,
+                "launcherPending": self.server.launcher_pending,
+                "name": project_dir.name,
+                "path": str(project_dir),
+                "exists": exists,
+                "isDir": is_dir,
+                "isEmpty": is_empty,
+                "hasMainTex": has_main_tex,
+                "fileCount": file_count,
+                "readable": readable,
+                "isSampleProject": is_sample_project,
+                "error": error_msg,
+            },
+        )
+
+    def _handle_post_project_init(self) -> None:
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        mode = payload.get("mode")
+        overwrite = payload.get("overwrite", False)
+
+        if mode not in ("blank", "sample", "open"):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"ok": False, "error": "Field 'mode' must be 'blank', 'sample', or 'open'."},
+            )
+            return
+        if not isinstance(overwrite, bool):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"ok": False, "error": "Field 'overwrite' must be a boolean."},
+            )
+            return
+
+        project_dir = self.server.project_dir
+
+        if mode == "open":
+            if not project_dir.exists():
+                self._send_json(
+                    HTTPStatus.NOT_FOUND,
+                    {
+                        "ok": False,
+                        "code": "not_found",
+                        "error": f"Directory does not exist: {project_dir}. Choose Blank or Sample project to create it.",
+                    },
+                )
+                return
+            if not project_dir.is_dir():
+                self._send_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"ok": False, "error": f"Path is not a directory: {project_dir}"},
+                )
+                return
+            try:
+                list(project_dir.iterdir())
+            except PermissionError:
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"ok": False, "error": f"Permission denied opening directory: {project_dir}"},
+                )
+                return
+            except OSError as exc:
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"ok": False, "error": f"Could not open directory: {exc.strerror or exc}"},
+                )
+                return
+
+            self.server.launcher_pending = False
+            self._send_json(
+                HTTPStatus.OK,
+                {"ok": True, "mode": "open", "path": str(project_dir)},
+            )
+            return
+
+        if project_dir.exists() and not project_dir.is_dir():
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"ok": False, "error": f"Target path exists and is not a directory: {project_dir}"},
+            )
+            return
+
+        if mode == "blank":
+            main_tex = project_dir / MAIN_TEX_FILE
+            if main_tex.exists() and main_tex.is_dir():
+                self._send_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"ok": False, "error": f"{MAIN_TEX_FILE} exists as a directory."},
+                )
+                return
+            if main_tex.exists() and not overwrite:
+                self._send_json(
+                    HTTPStatus.CONFLICT,
+                    {
+                        "ok": False,
+                        "code": "exists",
+                        "conflicts": [MAIN_TEX_FILE],
+                        "error": f"{MAIN_TEX_FILE} already exists in this directory.",
+                    },
+                )
+                return
+
+            try:
+                project_dir.mkdir(parents=True, exist_ok=True)
+                main_tex.write_text("", encoding="utf-8")
+            except PermissionError:
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"ok": False, "error": f"Permission denied writing to: {project_dir}"},
+                )
+                return
+            except OSError as exc:
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {"ok": False, "error": f"Failed to initialize blank project: {exc.strerror or exc}"},
+                )
+                return
+
+            self.server.launcher_pending = False
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "mode": "blank",
+                    "path": str(project_dir),
+                    "created": [MAIN_TEX_FILE],
+                },
+            )
+            return
+
+        # mode == "sample"
+        sample_root = SAMPLE_PROJECT_DIR.resolve()
+        if project_dir.resolve() == sample_root:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {
+                    "ok": False,
+                    "code": "same_dir",
+                    "error": "Target directory is the built-in sample-project itself. Choose Open Project instead.",
+                },
+            )
+            return
+
+        if not sample_root.is_dir():
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"ok": False, "error": f"Built-in sample project not found: {sample_root}"},
+            )
+            return
+
+        _, sample_files = build_file_tree(sample_root)
+        conflicts = [
+            rel for rel in sample_files if (project_dir / rel).exists()
+        ]
+        if conflicts and not overwrite:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {
+                    "ok": False,
+                    "code": "exists",
+                    "conflicts": conflicts,
+                    "error": f"Target directory already contains existing files: {', '.join(conflicts[:3])}.",
+                },
+            )
+            return
+
+        try:
+            project_dir.mkdir(parents=True, exist_ok=True)
+            copied: list[str] = []
+            for rel in sample_files:
+                src = sample_root / rel
+                dst = project_dir / rel
+                if dst.exists() and dst.is_dir():
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": f"Cannot overwrite directory with file: {rel}"},
+                    )
+                    return
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                copied.append(rel)
+        except PermissionError:
+            self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {"ok": False, "error": f"Permission denied writing to: {project_dir}"},
+            )
+            return
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"ok": False, "error": f"Failed to copy sample project: {exc.strerror or exc}"},
+            )
+            return
+
+        self.server.launcher_pending = False
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "mode": "sample",
+                "path": str(project_dir),
+                "copied": copied,
+            },
+        )
 
     def _handle_get_files(self) -> None:
         tree, flat_files = build_file_tree(self.server.project_dir)
@@ -831,12 +1080,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_PORT,
         help=f"Port to listen on (default: {DEFAULT_PORT}).",
     )
+    parser.add_argument(
+        "--launcher",
+        action="store_true",
+        help="Show the project launcher screen on startup (allows non-existent target dir).",
+    )
     return parser.parse_args(argv)
 
 
-def validate_project_dir(project_arg: str) -> Path:
+def validate_project_dir(project_arg: str, allow_missing: bool = False) -> Path:
     project_path = Path(project_arg).expanduser()
     if not project_path.exists():
+        if allow_missing:
+            return project_path.resolve()
         print(
             f"Error: Project path does not exist: {project_arg}",
             file=sys.stderr,
@@ -861,7 +1117,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         sys.exit(1)
 
-    project_dir = validate_project_dir(args.project)
+    project_dir = validate_project_dir(args.project, allow_missing=args.launcher)
     public_dir = PUBLIC_DIR.resolve()
 
     if not public_dir.is_dir():
@@ -872,7 +1128,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
 
     try:
-        server = LocalLatexServer((HOST, args.port), project_dir, public_dir)
+        server = LocalLatexServer(
+            (HOST, args.port), project_dir, public_dir, launcher=args.launcher
+        )
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
             print(
