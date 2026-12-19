@@ -40,7 +40,7 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Show an unsaved indicator on the active file and warn before switching files if dirty.
 - [x] Add a `start.sh` or `Makefile` that runs `python3 backend/server.py --project ./sample-project --port 8000` (with configurable overrides).
 - [x] Test on a real multi-file LaTeX project (`\input{}`, bibliography, images).
-- [ ] Add a screenshot or short GIF of the 3-pane UI to `README.md`.
+- [x] Add a screenshot or short GIF of the 3-pane UI to `README.md`.
 
 ## Phase 5: Optional Future Ideas (Post-MVP)
 - [ ] Replace `<textarea>` with CodeMirror 6 (kept minimal, no bundler).

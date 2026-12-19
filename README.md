@@ -2,6 +2,8 @@
 
 A lightweight, local-first web editor for **TeX Live** on Linux, built with **vanilla HTML/CSS/JS** and a **Python backend**. Designed to avoid losing work to closed browser tabs or cloud outages—your `.tex` files stay on disk, Git-friendly, and ready to compile offline.
 
+![Local LaTeX Editor 3-pane UI](docs/screenshot.png)
+
 ## Features (MVP)
 
 - **File sidebar:** Browse, open, and save project files (`.tex`, `.bib`, images, etc.) directly from a local folder.
@@ -32,3 +34,15 @@ A lightweight, local-first web editor for **TeX Live** on Linux, built with **va
    ```bash
    git clone https://github.com/Psancegu/LocalLatexEditor.git
    cd LocalLatexEditor
+   ```
+2. Start the local server with the included sample project (or point `--project` at your own LaTeX folder):
+   ```bash
+   ./start.sh
+   # or run directly:
+   python3 backend/server.py --project ./sample-project --port 8000
+   ```
+   To open a different project or port with `start.sh`:
+   ```bash
+   ./start.sh /path/to/your-latex-project 8080
+   ```
+3. Open `http://127.0.0.1:8000` in your browser, edit your `.tex` files, and press `Ctrl + Enter` (or click **Compile**) to build `.build/main.pdf`.
