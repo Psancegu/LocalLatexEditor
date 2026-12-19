@@ -3,10 +3,10 @@
 Build the project incrementally with **Python (standard library)** on the backend and **vanilla HTML/CSS/JS** on the frontend. Finish and verify each phase before moving to the next.
 
 ## Phase 1: Project Setup & Sample Document
-- [ ] Create the folder structure: `backend/`, `public/`, `sample-project/`.
-- [ ] Add `sample-project/main.tex` with a minimal compilable document.
-- [ ] Add `.gitignore` ignoring `.build/`, `__pycache__/`, `.venv/`, `*.aux`, `*.log`, `*.pdf`, `*.fdb_latexmk`, and `*.fls`.
-- [ ] Verify `python3 --version`, `pdflatex --version`, and `latexmk -v` on Linux.
+- [x] Create the folder structure: `backend/`, `public/`, `sample-project/`.
+- [x] Add `sample-project/main.tex` with a minimal compilable document.
+- [x] Add `.gitignore` ignoring `.build/`, `__pycache__/`, `.venv/`, `*.aux`, `*.log`, `*.pdf`, `*.fdb_latexmk`, and `*.fls`.
+- [x] Verify `python3 --version`, `pdflatex --version`, and `latexmk -v` on Linux.
 
 ## Phase 2: Python Local Backend (`backend/server.py`)
 - [ ] Implement CLI argument parsing (`--project`, `--port`, defaulting host to `127.0.0.1`).
