@@ -1,2 +1,34 @@
-# LocalLatexEditor
-LocalLatexEditor built with AI to avoyd using limited cloud platforms
+# Local LaTeX Editor
+
+A lightweight, local-first web editor for **TeX Live** on Linux, built with **vanilla HTML/CSS/JS** and a **Python backend**. Designed to avoid losing work to closed browser tabs or cloud outages—your `.tex` files stay on disk, Git-friendly, and ready to compile offline.
+
+## Features (MVP)
+
+- **File sidebar:** Browse, open, and save project files (`.tex`, `.bib`, images, etc.) directly from a local folder.
+- **Code editor:** Left-hand editor with `Ctrl + Enter` shortcut to save and compile immediately.
+- **Live PDF preview:** Right-hand panel with a manual **Compile** button, compilation status (`Compiling...` / `OK` / `Error`), and embedded PDF viewer.
+- **Clean builds:** Auxiliary files (`.aux`, `.log`, `.fdb_latexmk`, etc.) are routed into a separate `.build/` directory so your project stays tidy.
+- **Safe compilation:** Uses a lock in Python so pressing `Ctrl + Enter` repeatedly won't spawn overlapping `latexmk` processes.
+- **Zero-framework stack:** No React/Vue/Node build chains—just Python serving static files and API endpoints on `127.0.0.1`.
+
+## Architecture
+
+- **Frontend:** Vanilla HTML, CSS, and JavaScript (`public/`).
+- **Backend:** Python 3 HTTP server (`backend/server.py`, standard library first) bound strictly to `127.0.0.1` to avoid CORS issues and keep setup minimal.
+- **Compiler:** `latexmk -pdf -interaction=nonstopmode -outdir=.build main.tex`.
+
+> *Note: The focus of this project is the local file workflow and reliable TeX Live compilation. The web UI is intentionally minimal (and assisted with AI/templates) rather than built with a frontend framework.*
+
+## Prerequisites (Linux)
+
+- **Python 3.10+**
+- **TeX Live** with `latexmk` installed:
+  - Debian/Ubuntu: `sudo apt install texlive-full latexmk` (or a lighter scheme like `texlive-latex-extra`)
+  - Arch: `sudo pacman -S texlive-core texlive-latexextra`
+
+## Quick Start
+
+1. Clone this repository:
+   ```bash
+   git clone https://github.com/Psancegu/LocalLatexEditor.git
+   cd LocalLatexEditor
