@@ -42,8 +42,26 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Test on a real multi-file LaTeX project (`\input{}`, bibliography, images).
 - [x] Add a screenshot or short GIF of the 3-pane UI to `README.md`.
 
-## Phase 5: Optional Future Ideas (Post-MVP)
-- [ ] Replace `<textarea>` with CodeMirror 6 (kept minimal, no bundler).
-- [ ] Allow selecting the main `.tex` entry file from the UI.
-- [ ] Parse basic `file:line` error hints from the compiler output.
-- [ ] Support creating, renaming, and deleting project files from the sidebar.
+## Phase 5: Sidebar File Management (Overleaf-Style)
+- [x] Update the file tree UI in `public/app.js` and `public/style.css` to support expanding and collapsing folders (preserving open/closed state during reloads).
+- [ ] Add `DELETE /api/file?path=...` in `backend/server.py` (with `Path.resolve()` validation to prevent deleting outside `--project` or deleting `.build/`).
+- [ ] Add a delete button/action in the sidebar with a confirmation dialog; clear the editor if the active file is deleted.
+- [ ] Add `POST /api/move` in `backend/server.py` to safely move files into or out of folders (validating both source and destination paths, and rejecting overwrites).
+- [ ] Implement drag-and-drop (or a quick move menu) in the sidebar so users can move files between folders and the project root, then refresh the tree.
+
+## Phase 6: Compiler Switcher (`pdflatex` / `lualatex`)
+- [ ] Check in `backend/server.py` that `lualatex` is available on the system and return a clear error if the user selects it without having it installed.
+- [ ] Update `POST /api/compile` to accept an optional `compiler` field (`"pdflatex"` or `"lualatex"`), strictly allowlisted:
+  - `pdflatex` -> `latexmk -pdf -interaction=nonstopmode -outdir=.build main.tex`
+  - `lualatex` -> `latexmk -lualatex -interaction=nonstopmode -outdir=.build main.tex`
+- [ ] Add a compiler selector dropdown/toggle button next to the **Compile** button in `public/index.html` and send the selected compiler from `public/app.js`.
+- [ ] Persist the selected compiler in `localStorage` so it stays selected across page reloads.
+
+## Phase 7: LaTeX Syntax Highlighting
+- [ ] Choose a lightweight, bundler-free highlighting approach (recommended: **CodeMirror** loaded from a local vendor file in `public/vendor/` to stay 100% offline, or a simple transparent `<textarea>` + highlighted `<pre>` overlay).
+- [ ] Integrate the highlighted editor into the center pane while preserving:
+  - Loading/saving file contents cleanly.
+  - Unsaved changes indicator (dirty state).
+  - `Ctrl + Enter` shortcut to save and compile.
+- [ ] Match the editor colors with the existing UI theme in `public/style.css`.
+- [ ] Test editing, scrolling, copy/paste, and compiling on a multi-file `.tex` document.

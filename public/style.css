@@ -160,13 +160,42 @@ body {
   padding: 8px 6px;
 }
 
-.tree-dir-label {
-  padding: 4px 8px;
+.tree-dir-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
   color: var(--text-muted);
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  cursor: pointer;
   user-select: none;
+}
+
+.tree-dir-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.tree-chevron {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.tree-dir-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tree-file-btn {

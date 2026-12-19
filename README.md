@@ -13,6 +13,16 @@ A lightweight, local-first web editor for **TeX Live** on Linux, built with **va
 - **Safe compilation:** Uses a lock in Python so pressing `Ctrl + Enter` repeatedly won't spawn overlapping `latexmk` processes.
 - **Zero-framework stack:** No React/Vue/Node build chains—just Python serving static files and API endpoints on `127.0.0.1`.
 
+## Features (MVP v2)
+
+- **Interactive file tree (Overleaf-style sidebar):**
+  - Expand and collapse folders in the project hierarchy.
+  - Delete files directly from the sidebar (with confirmation).
+  - Move files into and out of folders via drag-and-drop (or a move action).
+- **Compiler switcher:** Toggle between **`pdflatex`** and **`lualatex`** directly from the toolbar before compiling (`latexmk -pdf` vs. `latexmk -lualatex`).
+- **LaTeX syntax highlighting:** Replace the plain `<textarea>` with a lightweight syntax-highlighted editor (e.g., CodeMirror) supporting LaTeX commands, comments, and math environments while keeping `Ctrl + Enter` compilation.
+
+
 ## Architecture
 
 - **Frontend:** Vanilla HTML, CSS, and JavaScript (`public/`).

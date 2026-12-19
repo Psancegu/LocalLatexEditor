@@ -17,10 +17,46 @@
   const toggleLogBtn = document.getElementById("toggle-log-btn");
   const closeLogBtn = document.getElementById("close-log-btn");
 
+  const COLLAPSED_STORAGE_KEY = "local-latex-editor:collapsed-dirs";
+
+  let currentProjectName = null;
+  let collapsedDirs = new Set();
   let activeFilePath = null;
   let activeFileEditable = false;
   let savedContent = "";
   let isCompiling = false;
+
+  function loadCollapsedDirs(projectName) {
+    const normalized = projectName || "default";
+    if (normalized === currentProjectName) {
+      return;
+    }
+    currentProjectName = normalized;
+    try {
+      const raw = window.localStorage.getItem(COLLAPSED_STORAGE_KEY);
+      if (!raw) {
+        collapsedDirs = new Set();
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      const list = parsed && Array.isArray(parsed[currentProjectName]) ? parsed[currentProjectName] : [];
+      collapsedDirs = new Set(list);
+    } catch {
+      collapsedDirs = new Set();
+    }
+  }
+
+  function saveCollapsedDirs() {
+    try {
+      const raw = window.localStorage.getItem(COLLAPSED_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      const map = parsed && typeof parsed === "object" ? parsed : {};
+      map[currentProjectName] = Array.from(collapsedDirs);
+      window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors (e.g., private browsing quota restrictions).
+    }
+  }
 
   function isDirty() {
     return activeFileEditable && editorEl.value !== savedContent;
@@ -85,20 +121,60 @@
   function renderTreeNodes(nodes, container, depth = 0) {
     for (const node of nodes) {
       if (node.type === "dir") {
-        const dirLabel = document.createElement("div");
-        dirLabel.className = "tree-dir-label";
-        dirLabel.style.paddingLeft = `${8 + depth * 14}px`;
-        dirLabel.textContent = `${node.name}/`;
-        container.appendChild(dirLabel);
+        const isCollapsed = collapsedDirs.has(node.path);
 
+        const dirWrapper = document.createElement("div");
+        dirWrapper.className = "tree-dir";
+        dirWrapper.dataset.path = node.path;
+
+        const dirBtn = document.createElement("button");
+        dirBtn.type = "button";
+        dirBtn.className = "tree-dir-btn";
+        dirBtn.style.paddingLeft = `${6 + depth * 14}px`;
+        dirBtn.dataset.path = node.path;
+        dirBtn.title = node.path;
+        dirBtn.setAttribute("aria-expanded", String(!isCollapsed));
+
+        const chevron = document.createElement("span");
+        chevron.className = "tree-chevron";
+        chevron.setAttribute("aria-hidden", "true");
+        chevron.textContent = isCollapsed ? "▸" : "▾";
+
+        const label = document.createElement("span");
+        label.className = "tree-dir-name";
+        label.textContent = `${node.name}/`;
+
+        dirBtn.appendChild(chevron);
+        dirBtn.appendChild(label);
+
+        const childrenEl = document.createElement("div");
+        childrenEl.className = "tree-dir-children";
+        childrenEl.classList.toggle("hidden", isCollapsed);
+
+        dirBtn.addEventListener("click", () => {
+          const nowCollapsed = !collapsedDirs.has(node.path);
+          if (nowCollapsed) {
+            collapsedDirs.add(node.path);
+          } else {
+            collapsedDirs.delete(node.path);
+          }
+          saveCollapsedDirs();
+          dirBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+          chevron.textContent = nowCollapsed ? "▸" : "▾";
+          childrenEl.classList.toggle("hidden", nowCollapsed);
+        });
+
+        dirWrapper.appendChild(dirBtn);
         if (Array.isArray(node.children) && node.children.length > 0) {
-          renderTreeNodes(node.children, container, depth + 1);
+          renderTreeNodes(node.children, childrenEl, depth + 1);
         }
+        dirWrapper.appendChild(childrenEl);
+        container.appendChild(dirWrapper);
       } else if (node.type === "file") {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tree-file-btn";
-        btn.style.paddingLeft = `${8 + depth * 14}px`;
+        btn.style.paddingLeft = `${20 + depth * 14}px`;
         btn.dataset.path = node.path;
         btn.title = node.path;
         btn.textContent = node.name;
@@ -116,7 +192,9 @@
         throw new Error(data.error || `HTTP ${res.status}`);
       }
 
-      projectNameEl.textContent = data.project || "Project";
+      const projectName = data.project || "Project";
+      projectNameEl.textContent = projectName;
+      loadCollapsedDirs(projectName);
       fileTreeEl.innerHTML = "";
 
       if (!Array.isArray(data.tree) || data.tree.length === 0) {
