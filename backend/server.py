@@ -193,6 +193,9 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/file":
             self._handle_post_file()
             return
+        if parsed.path == "/api/move":
+            self._handle_post_move()
+            return
         if parsed.path == "/api/compile":
             self._handle_post_compile()
             return
@@ -351,6 +354,104 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
 
         rel_path = target.relative_to(self.server.project_dir.resolve()).as_posix()
         self._send_json(HTTPStatus.OK, {"ok": True, "deleted": rel_path})
+
+    def _handle_post_move(self) -> None:
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        raw_source = payload.get("source")
+        raw_destination = payload.get("destination")
+
+        if not isinstance(raw_source, str) or not raw_source:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Field 'source' must be a non-empty string."},
+            )
+            return
+        if not isinstance(raw_destination, str) or not raw_destination:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Field 'destination' must be a non-empty string."},
+            )
+            return
+
+        try:
+            src = resolve_project_path(self.server.project_dir, raw_source)
+            dst = resolve_project_path(self.server.project_dir, raw_destination)
+        except PathValidationError as exc:
+            self._send_json(exc.status, {"error": str(exc)})
+            return
+
+        if _is_protected_path(self.server.project_dir, src) or _is_protected_path(
+            self.server.project_dir, dst
+        ):
+            self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {"error": "Cannot move to or from protected or build paths."},
+            )
+            return
+
+        if not src.exists():
+            self._send_json(
+                HTTPStatus.NOT_FOUND, {"error": "Source file not found."}
+            )
+            return
+        if src.is_dir():
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Moving directories is not supported."},
+            )
+            return
+
+        project_root = self.server.project_dir.resolve()
+        src_rel = src.relative_to(project_root).as_posix()
+        dst_rel = dst.relative_to(project_root).as_posix()
+
+        if src == dst:
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "source": src_rel,
+                    "destination": dst_rel,
+                    "moved": False,
+                },
+            )
+            return
+
+        if not dst.parent.is_dir():
+            self._send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "Destination folder does not exist."},
+            )
+            return
+
+        if dst.exists():
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error": f"Destination already exists: {dst_rel}"},
+            )
+            return
+
+        try:
+            src.rename(dst)
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Failed to move file: {exc.strerror or exc}"},
+            )
+            return
+
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "source": src_rel,
+                "destination": dst_rel,
+                "moved": True,
+            },
+        )
 
     def _handle_post_compile(self) -> None:
         if not self.server.compile_lock.acquire(blocking=False):

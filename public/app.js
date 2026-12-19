@@ -2,6 +2,7 @@
   "use strict";
 
   const projectNameEl = document.getElementById("project-name");
+  const rootDropZoneEl = document.getElementById("root-drop-zone");
   const fileTreeEl = document.getElementById("file-tree");
   const refreshFilesBtn = document.getElementById("refresh-files-btn");
   const activeFileEl = document.getElementById("active-file");
@@ -25,6 +26,21 @@
   let activeFileEditable = false;
   let savedContent = "";
   let isCompiling = false;
+  let draggedFilePath = null;
+
+  function clearDropIndicators() {
+    rootDropZoneEl.classList.remove("drop-target");
+    fileTreeEl.classList.remove("drop-target-root");
+    const targets = fileTreeEl.querySelectorAll(".drop-target");
+    for (const el of targets) {
+      el.classList.remove("drop-target");
+    }
+  }
+
+  function getFileName(relPath) {
+    const idx = relPath.lastIndexOf("/");
+    return idx === -1 ? relPath : relPath.slice(idx + 1);
+  }
 
   function loadCollapsedDirs(projectName) {
     const normalized = projectName || "default";
@@ -180,6 +196,36 @@
           childrenEl.classList.toggle("hidden", nowCollapsed);
         });
 
+        dirWrapper.addEventListener("dragover", (e) => {
+          if (!draggedFilePath) {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "move";
+          clearDropIndicators();
+          dirBtn.classList.add("drop-target");
+        });
+
+        dirWrapper.addEventListener("dragleave", (e) => {
+          if (!dirWrapper.contains(e.relatedTarget)) {
+            dirBtn.classList.remove("drop-target");
+          }
+        });
+
+        dirWrapper.addEventListener("drop", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const srcPath = draggedFilePath || e.dataTransfer.getData("text/plain");
+          clearDropIndicators();
+          rootDropZoneEl.classList.add("hidden");
+          if (!srcPath) {
+            return;
+          }
+          const destPath = `${node.path}/${getFileName(srcPath)}`;
+          moveFile(srcPath, destPath, node.path);
+        });
+
         dirWrapper.appendChild(dirBtn);
         if (Array.isArray(node.children) && node.children.length > 0) {
           renderTreeNodes(node.children, childrenEl, depth + 1);
@@ -190,6 +236,24 @@
         const row = document.createElement("div");
         row.className = "tree-file-row";
         row.dataset.path = node.path;
+        row.draggable = true;
+
+        row.addEventListener("dragstart", (e) => {
+          draggedFilePath = node.path;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", node.path);
+          row.classList.add("dragging");
+          if (node.path.includes("/")) {
+            rootDropZoneEl.classList.remove("hidden");
+          }
+        });
+
+        row.addEventListener("dragend", () => {
+          draggedFilePath = null;
+          row.classList.remove("dragging");
+          rootDropZoneEl.classList.add("hidden");
+          clearDropIndicators();
+        });
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -357,6 +421,47 @@
     }
   }
 
+  async function moveFile(sourcePath, destinationPath, targetDirPath = null) {
+    if (!sourcePath || !destinationPath || sourcePath === destinationPath) {
+      return;
+    }
+
+    showNotice("");
+    try {
+      if (activeFilePath === sourcePath && isDirty()) {
+        await saveCurrentFile();
+      }
+
+      const res = await fetch("/api/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: sourcePath,
+          destination: destinationPath,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to move file (HTTP ${res.status})`);
+      }
+
+      if (targetDirPath && collapsedDirs.has(targetDirPath)) {
+        collapsedDirs.delete(targetDirPath);
+        saveCollapsedDirs();
+      }
+
+      if (activeFilePath === sourcePath) {
+        activeFilePath = data.destination;
+        activeFileEl.textContent = data.destination;
+        updateDirtyState();
+      }
+
+      await loadFileTree();
+    } catch (err) {
+      showNotice(`Could not move "${sourcePath}": ${err.message}`);
+    }
+  }
+
   async function saveAndCompile() {
     if (isCompiling) {
       return;
@@ -415,6 +520,59 @@
 
   refreshFilesBtn.addEventListener("click", () => {
     loadFileTree();
+  });
+
+  // Drop zones for moving nested files back to the project root
+  rootDropZoneEl.addEventListener("dragover", (e) => {
+    if (!draggedFilePath) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    clearDropIndicators();
+    rootDropZoneEl.classList.add("drop-target");
+  });
+
+  rootDropZoneEl.addEventListener("dragleave", () => {
+    rootDropZoneEl.classList.remove("drop-target");
+  });
+
+  rootDropZoneEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const srcPath = draggedFilePath || e.dataTransfer.getData("text/plain");
+    clearDropIndicators();
+    rootDropZoneEl.classList.add("hidden");
+    if (!srcPath) {
+      return;
+    }
+    moveFile(srcPath, getFileName(srcPath));
+  });
+
+  fileTreeEl.addEventListener("dragover", (e) => {
+    if (!draggedFilePath || !draggedFilePath.includes("/")) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    clearDropIndicators();
+    fileTreeEl.classList.add("drop-target-root");
+  });
+
+  fileTreeEl.addEventListener("dragleave", (e) => {
+    if (!fileTreeEl.contains(e.relatedTarget)) {
+      fileTreeEl.classList.remove("drop-target-root");
+    }
+  });
+
+  fileTreeEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const srcPath = draggedFilePath || e.dataTransfer.getData("text/plain");
+    clearDropIndicators();
+    rootDropZoneEl.classList.add("hidden");
+    if (!srcPath || !srcPath.includes("/")) {
+      return;
+    }
+    moveFile(srcPath, getFileName(srcPath));
   });
 
   toggleLogBtn.addEventListener("click", () => {

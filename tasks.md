@@ -46,8 +46,8 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Update the file tree UI in `public/app.js` and `public/style.css` to support expanding and collapsing folders (preserving open/closed state during reloads).
 - [x] Add `DELETE /api/file?path=...` in `backend/server.py` (with `Path.resolve()` validation to prevent deleting outside `--project` or deleting `.build/`).
 - [x] Add a delete button/action in the sidebar with a confirmation dialog; clear the editor if the active file is deleted.
-- [ ] Add `POST /api/move` in `backend/server.py` to safely move files into or out of folders (validating both source and destination paths, and rejecting overwrites).
-- [ ] Implement drag-and-drop (or a quick move menu) in the sidebar so users can move files between folders and the project root, then refresh the tree.
+- [x] Add `POST /api/move` in `backend/server.py` to safely move files into or out of folders (validating both source and destination paths, and rejecting overwrites).
+- [x] Implement drag-and-drop (or a quick move menu) in the sidebar so users can move files between folders and the project root, then refresh the tree.
 
 ## Phase 6: Compiler Switcher (`pdflatex` / `lualatex`)
 - [ ] Check in `backend/server.py` that `lualatex` is available on the system and return a clear error if the user selects it without having it installed.
