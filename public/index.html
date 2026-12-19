@@ -31,13 +31,19 @@
         </div>
         <span class="hint">Ctrl+S: Save · Ctrl+Enter: Compile</span>
       </div>
-      <textarea
-        id="editor"
-        class="editor-textarea"
-        spellcheck="false"
-        placeholder="Select a file from the sidebar to start editing..."
-        disabled
-      ></textarea>
+      <div class="editor-stage">
+        <pre id="editor-highlight" class="editor-layer editor-highlight" aria-hidden="true"><code id="editor-highlight-code"></code></pre>
+        <textarea
+          id="editor"
+          class="editor-layer editor-textarea"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          placeholder="Select a file from the sidebar to start editing..."
+          disabled
+        ></textarea>
+      </div>
       <div id="editor-notice" class="editor-notice hidden"></div>
     </main>
 
@@ -78,6 +84,7 @@
     </section>
   </div>
 
+  <script src="/latex-highlight.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

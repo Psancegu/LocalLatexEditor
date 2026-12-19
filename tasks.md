@@ -58,10 +58,10 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Persist the selected compiler in `localStorage` so it stays selected across page reloads.
 
 ## Phase 7: LaTeX Syntax Highlighting
-- [ ] Choose a lightweight, bundler-free highlighting approach (recommended: **CodeMirror** loaded from a local vendor file in `public/vendor/` to stay 100% offline, or a simple transparent `<textarea>` + highlighted `<pre>` overlay).
-- [ ] Integrate the highlighted editor into the center pane while preserving:
+- [x] Choose a lightweight, bundler-free highlighting approach (recommended: **CodeMirror** loaded from a local vendor file in `public/vendor/` to stay 100% offline, or a simple transparent `<textarea>` + highlighted `<pre>` overlay).
+- [x] Integrate the highlighted editor into the center pane while preserving:
   - Loading/saving file contents cleanly.
   - Unsaved changes indicator (dirty state).
   - `Ctrl + Enter` shortcut to save and compile.
-- [ ] Match the editor colors with the existing UI theme in `public/style.css`.
-- [ ] Test editing, scrolling, copy/paste, and compiling on a multi-file `.tex` document.
+- [x] Match the editor colors with the existing UI theme in `public/style.css`.
+- [x] Test editing, scrolling, copy/paste, and compiling on a multi-file `.tex` document.

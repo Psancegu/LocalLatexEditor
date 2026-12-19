@@ -8,6 +8,8 @@
   const activeFileEl = document.getElementById("active-file");
   const dirtyIndicatorEl = document.getElementById("dirty-indicator");
   const editorEl = document.getElementById("editor");
+  const editorHighlightEl = document.getElementById("editor-highlight");
+  const editorHighlightCodeEl = document.getElementById("editor-highlight-code");
   const editorNoticeEl = document.getElementById("editor-notice");
   const compileBtn = document.getElementById("compile-btn");
   const compilerSelectEl = document.getElementById("compiler-select");
@@ -152,6 +154,24 @@
     pdfViewerEl.src = `/api/pdf?t=${Date.now()}`;
   }
 
+  function syncEditorScroll() {
+    editorHighlightEl.scrollTop = editorEl.scrollTop;
+    editorHighlightEl.scrollLeft = editorEl.scrollLeft;
+  }
+
+  function updateEditorHighlight() {
+    if (!activeFileEditable || !editorEl.value) {
+      editorHighlightCodeEl.innerHTML = "";
+      syncEditorScroll();
+      return;
+    }
+    editorHighlightCodeEl.innerHTML = window.LatexHighlighter.highlight(
+      editorEl.value,
+      activeFilePath
+    );
+    syncEditorScroll();
+  }
+
   function clearEditor() {
     activeFilePath = null;
     activeFileEditable = false;
@@ -159,6 +179,7 @@
     activeFileEl.textContent = "No file open";
     editorEl.value = "";
     editorEl.disabled = true;
+    updateEditorHighlight();
     showNotice("");
     updateActiveHighlight();
     updateDirtyState();
@@ -376,6 +397,7 @@
         activeFileEl.textContent = filePath;
         editorEl.value = "";
         editorEl.disabled = true;
+        updateEditorHighlight();
         updateActiveHighlight();
         updateDirtyState();
         showNotice(data.error || `Could not open ${filePath} (HTTP ${res.status}).`);
@@ -388,6 +410,9 @@
       activeFileEl.textContent = data.path;
       editorEl.disabled = false;
       editorEl.value = data.content;
+      editorEl.scrollTop = 0;
+      editorEl.scrollLeft = 0;
+      updateEditorHighlight();
       updateActiveHighlight();
       updateDirtyState();
     } catch (err) {
@@ -478,6 +503,7 @@
       if (activeFilePath === sourcePath) {
         activeFilePath = data.destination;
         activeFileEl.textContent = data.destination;
+        updateEditorHighlight();
         updateDirtyState();
       }
 
@@ -634,7 +660,12 @@
   });
 
   editorEl.addEventListener("input", () => {
+    updateEditorHighlight();
     updateDirtyState();
+  });
+
+  editorEl.addEventListener("scroll", () => {
+    syncEditorScroll();
   });
 
   // Insert two spaces on Tab inside the editor textarea
@@ -646,6 +677,7 @@
       editorEl.value =
         editorEl.value.substring(0, start) + "  " + editorEl.value.substring(end);
       editorEl.selectionStart = editorEl.selectionEnd = start + 2;
+      updateEditorHighlight();
       updateDirtyState();
     }
   });
