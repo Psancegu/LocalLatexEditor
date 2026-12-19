@@ -9,10 +9,10 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Verify `python3 --version`, `pdflatex --version`, and `latexmk -v` on Linux.
 
 ## Phase 2: Python Local Backend (`backend/server.py`)
-- [ ] Implement CLI argument parsing (`--project`, `--port`, defaulting host to `127.0.0.1`).
-- [ ] Handle missing `--project` paths and busy ports with clear console error messages instead of raw tracebacks.
-- [ ] Verify the exact Quick Start CLI works: `python3 backend/server.py --project ./sample-project --port 8000`.
-- [ ] Serve static files from `public/` (`index.html`, `style.css`, `app.js`).
+- [x] Implement CLI argument parsing (`--project`, `--port`, defaulting host to `127.0.0.1`).
+- [x] Handle missing `--project` paths and busy ports with clear console error messages instead of raw tracebacks.
+- [x] Verify the exact Quick Start CLI works: `python3 backend/server.py --project ./sample-project --port 8000`.
+- [x] Serve static files from `public/` (`index.html`, `style.css`, `app.js`).
 - [ ] Add path validation helper using `pathlib.Path.resolve()` to block directory traversal outside `--project`.
 - [ ] Implement `GET /api/files` returning the file tree (excluding `.build/` and hidden/build artifacts).
 - [ ] Implement `GET /api/file?path=...` to read UTF-8 text files safely.
