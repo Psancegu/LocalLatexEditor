@@ -22,8 +22,11 @@
     <!-- Center Pane: Code Editor -->
     <main class="pane editor-pane">
       <div class="pane-header">
-        <span id="active-file" class="pane-title mono">No file open</span>
-        <span class="hint">Ctrl+Enter: Save &amp; Compile</span>
+        <div class="editor-title-group">
+          <span id="active-file" class="pane-title mono">No file open</span>
+          <span id="dirty-indicator" class="dirty-indicator hidden" title="Unsaved changes">● Unsaved</span>
+        </div>
+        <span class="hint">Ctrl+S: Save · Ctrl+Enter: Compile</span>
       </div>
       <textarea
         id="editor"

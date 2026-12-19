@@ -5,6 +5,7 @@
   const fileTreeEl = document.getElementById("file-tree");
   const refreshFilesBtn = document.getElementById("refresh-files-btn");
   const activeFileEl = document.getElementById("active-file");
+  const dirtyIndicatorEl = document.getElementById("dirty-indicator");
   const editorEl = document.getElementById("editor");
   const editorNoticeEl = document.getElementById("editor-notice");
   const compileBtn = document.getElementById("compile-btn");
@@ -18,7 +19,28 @@
 
   let activeFilePath = null;
   let activeFileEditable = false;
+  let savedContent = "";
   let isCompiling = false;
+
+  function isDirty() {
+    return activeFileEditable && editorEl.value !== savedContent;
+  }
+
+  function updateDirtyState() {
+    const dirty = isDirty();
+    dirtyIndicatorEl.classList.toggle("hidden", !dirty);
+
+    const buttons = fileTreeEl.querySelectorAll(".tree-file-btn");
+    for (const btn of buttons) {
+      btn.classList.toggle("dirty", dirty && btn.dataset.path === activeFilePath);
+    }
+
+    if (activeFilePath) {
+      document.title = `${dirty ? "● " : ""}${activeFilePath} — Local LaTeX Editor`;
+    } else {
+      document.title = "Local LaTeX Editor";
+    }
+  }
 
   function setStatus(state, label) {
     statusBadgeEl.className = `status-badge status-${state}`;
@@ -107,6 +129,7 @@
 
       renderTreeNodes(data.tree, fileTreeEl);
       updateActiveHighlight();
+      updateDirtyState();
 
       if (openDefault && !activeFilePath && Array.isArray(data.files) && data.files.length > 0) {
         const defaultFile =
@@ -127,6 +150,19 @@
   }
 
   async function openFile(filePath) {
+    if (filePath === activeFilePath && activeFileEditable) {
+      return;
+    }
+
+    if (isDirty()) {
+      try {
+        await saveCurrentFile();
+      } catch (err) {
+        showNotice(`Could not save "${activeFilePath}" before switching: ${err.message}`);
+        return;
+      }
+    }
+
     showNotice("");
     try {
       const res = await fetch(`/api/file?path=${encodeURIComponent(filePath)}`);
@@ -135,20 +171,24 @@
       if (!res.ok) {
         activeFilePath = filePath;
         activeFileEditable = false;
+        savedContent = "";
         activeFileEl.textContent = filePath;
         editorEl.value = "";
         editorEl.disabled = true;
         updateActiveHighlight();
+        updateDirtyState();
         showNotice(data.error || `Could not open ${filePath} (HTTP ${res.status}).`);
         return;
       }
 
       activeFilePath = data.path;
       activeFileEditable = true;
+      savedContent = data.content;
       activeFileEl.textContent = data.path;
       editorEl.disabled = false;
       editorEl.value = data.content;
       updateActiveHighlight();
+      updateDirtyState();
     } catch (err) {
       showNotice(`Failed to load ${filePath}: ${err.message}`);
     }
@@ -159,12 +199,13 @@
       return true;
     }
 
+    const contentToSave = editorEl.value;
     const res = await fetch("/api/file", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         path: activeFilePath,
-        content: editorEl.value,
+        content: contentToSave,
       }),
     });
 
@@ -172,6 +213,8 @@
     if (!res.ok) {
       throw new Error(data.error || `Failed to save file (HTTP ${res.status})`);
     }
+    savedContent = contentToSave;
+    updateDirtyState();
     showNotice("");
     return true;
   }
@@ -255,6 +298,10 @@
     }
   });
 
+  editorEl.addEventListener("input", () => {
+    updateDirtyState();
+  });
+
   // Insert two spaces on Tab inside the editor textarea
   editorEl.addEventListener("keydown", (e) => {
     if (e.key === "Tab") {
@@ -264,6 +311,14 @@
       editorEl.value =
         editorEl.value.substring(0, start) + "  " + editorEl.value.substring(end);
       editorEl.selectionStart = editorEl.selectionEnd = start + 2;
+      updateDirtyState();
+    }
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (isDirty()) {
+      e.preventDefault();
+      e.returnValue = "";
     }
   });
 

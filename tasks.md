@@ -37,7 +37,7 @@ Build the project incrementally with **Python (standard library)** on the backen
   - Display error status and log output when compilation fails.
 
 ## Phase 4: Polish & Reliability
-- [ ] Show an unsaved indicator on the active file and warn before switching files if dirty.
+- [x] Show an unsaved indicator on the active file and warn before switching files if dirty.
 - [ ] Add a `start.sh` or `Makefile` that runs `python3 backend/server.py --project ./sample-project --port 8000` (with configurable overrides).
 - [ ] Test on a real multi-file LaTeX project (`\input{}`, bibliography, images).
 - [ ] Add a screenshot or short GIF of the 3-pane UI to `README.md`.
