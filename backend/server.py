@@ -7,7 +7,9 @@ import argparse
 import errno
 import json
 import mimetypes
+import subprocess
 import sys
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,6 +18,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 MAX_REQUEST_BYTES = 10 * 1024 * 1024  # 10 MB
+COMPILE_TIMEOUT_SECONDS = 60
+LOG_TAIL_CHARS = 16000
+MAIN_TEX_FILE = "main.tex"
+BUILD_DIR_NAME = ".build"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = REPO_ROOT / "public"
 
@@ -151,6 +157,7 @@ class LocalLatexServer(ThreadingHTTPServer):
     ) -> None:
         self.project_dir = project_dir
         self.public_dir = public_dir
+        self.compile_lock = threading.Lock()
         super().__init__(server_address, LocalLatexHandler)
 
 
@@ -167,6 +174,9 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/file":
             self._handle_get_file(parsed.query)
             return
+        if parsed.path == "/api/pdf":
+            self._handle_get_pdf()
+            return
         if parsed.path.startswith("/api/"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
             return
@@ -176,6 +186,9 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         if parsed.path == "/api/file":
             self._handle_post_file()
+            return
+        if parsed.path == "/api/compile":
+            self._handle_post_compile()
             return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
 
@@ -281,6 +294,132 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                 "bytes": len(content.encode("utf-8")),
             },
         )
+
+    def _handle_post_compile(self) -> None:
+        if not self.server.compile_lock.acquire(blocking=False):
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {
+                    "ok": False,
+                    "busy": True,
+                    "error": "Compilation already in progress.",
+                },
+            )
+            return
+
+        try:
+            project_root = self.server.project_dir.resolve()
+            main_tex = project_root / MAIN_TEX_FILE
+            if not main_tex.is_file():
+                self._send_json(
+                    HTTPStatus.NOT_FOUND,
+                    {
+                        "ok": False,
+                        "returncode": -1,
+                        "error": f"{MAIN_TEX_FILE} not found in project directory.",
+                        "log": "",
+                    },
+                )
+                return
+
+            cmd = [
+                "latexmk",
+                "-pdf",
+                "-interaction=nonstopmode",
+                f"-outdir={BUILD_DIR_NAME}",
+                MAIN_TEX_FILE,
+            ]
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    cwd=project_root,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=COMPILE_TIMEOUT_SECONDS,
+                )
+            except FileNotFoundError:
+                self._send_json(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    {
+                        "ok": False,
+                        "returncode": -1,
+                        "error": "latexmk not found on PATH. Install TeX Live and latexmk.",
+                        "log": "",
+                    },
+                )
+                return
+            except subprocess.TimeoutExpired as exc:
+                partial_out = self._combine_output(exc.stdout, exc.stderr)
+                self._send_json(
+                    HTTPStatus.GATEWAY_TIMEOUT,
+                    {
+                        "ok": False,
+                        "returncode": -1,
+                        "error": f"Compilation timed out after {COMPILE_TIMEOUT_SECONDS}s.",
+                        "log": self._tail_text(partial_out),
+                    },
+                )
+                return
+
+            combined = self._combine_output(proc.stdout, proc.stderr)
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": proc.returncode == 0,
+                    "returncode": proc.returncode,
+                    "log": self._tail_text(combined),
+                },
+            )
+        finally:
+            self.server.compile_lock.release()
+
+    def _handle_get_pdf(self) -> None:
+        project_root = self.server.project_dir.resolve()
+        pdf_path = (project_root / BUILD_DIR_NAME / "main.pdf").resolve()
+
+        if not pdf_path.is_relative_to(project_root) or not pdf_path.is_file():
+            self._send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "Compiled PDF not found. Run Compile first."},
+            )
+            return
+
+        try:
+            data = pdf_path.read_bytes()
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Failed to read compiled PDF: {exc.strerror or exc}"},
+            )
+            return
+
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Disposition", 'inline; filename="main.pdf"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    @staticmethod
+    def _combine_output(stdout: str | bytes | None, stderr: str | bytes | None) -> str:
+        parts: list[str] = []
+        for chunk in (stdout, stderr):
+            if not chunk:
+                continue
+            if isinstance(chunk, bytes):
+                parts.append(chunk.decode("utf-8", errors="replace"))
+            else:
+                parts.append(chunk)
+        return "\n".join(parts).strip()
+
+    @staticmethod
+    def _tail_text(text: str) -> str:
+        if len(text) <= LOG_TAIL_CHARS:
+            return text
+        return "...(truncated)...\n" + text[-LOG_TAIL_CHARS:]
 
     def _read_json_body(self) -> dict | None:
         raw_length = self.headers.get("Content-Length")

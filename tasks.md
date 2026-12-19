@@ -17,11 +17,11 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Implement `GET /api/files` returning the file tree (excluding `.build/` and hidden/build artifacts).
 - [x] Implement `GET /api/file?path=...` to read UTF-8 text files safely.
 - [x] Implement `POST /api/file` to write edits back to disk safely.
-- [ ] Implement `POST /api/compile`:
+- [x] Implement `POST /api/compile`:
   - Guard with a `threading.Lock` (return `409 Conflict` or busy status if a compile is already running).
   - Run `latexmk -pdf -interaction=nonstopmode -outdir=.build main.tex` with `cwd=project_dir` and a reasonable timeout.
   - Return JSON with `ok`, `returncode`, and tail of `stdout`/`stderr`/log.
-- [ ] Implement `GET /api/pdf` serving `.build/main.pdf` with `Cache-Control: no-store`.
+- [x] Implement `GET /api/pdf` serving `.build/main.pdf` with `Cache-Control: no-store`.
 
 ## Phase 3: Minimal 3-Pane Frontend (`public/`)
 - [ ] Create `public/index.html` and `public/style.css` using CSS Grid/Flexbox:
