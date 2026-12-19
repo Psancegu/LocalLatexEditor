@@ -24,11 +24,11 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Implement `GET /api/pdf` serving `.build/main.pdf` with `Cache-Control: no-store`.
 
 ## Phase 3: Minimal 3-Pane Frontend (`public/`)
-- [ ] Create `public/index.html` and `public/style.css` using CSS Grid/Flexbox:
+- [x] Create `public/index.html` and `public/style.css` using CSS Grid/Flexbox:
   - Left: file sidebar.
   - Center: code editor (`<textarea>` first).
   - Right: toolbar (**Compile** button + status badge) and `<iframe id="pdf-viewer">`.
-- [ ] Create `public/app.js`:
+- [x] Create `public/app.js`:
   - Fetch `/api/files` on load and render clickable file items.
   - Open files via `/api/file?path=...` and track active file path.
   - Save current file via `POST /api/file` before compiling.

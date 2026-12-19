@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local LaTeX Editor</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Pane: File Sidebar -->
+    <aside class="pane sidebar" aria-label="Project files">
+      <div class="pane-header">
+        <span id="project-name" class="pane-title">Project</span>
+        <button id="refresh-files-btn" class="btn btn-ghost" type="button" title="Refresh file list">
+          Refresh
+        </button>
+      </div>
+      <div id="file-tree" class="file-tree" role="tree"></div>
+    </aside>
+
+    <!-- Center Pane: Code Editor -->
+    <main class="pane editor-pane">
+      <div class="pane-header">
+        <span id="active-file" class="pane-title mono">No file open</span>
+        <span class="hint">Ctrl+Enter: Save &amp; Compile</span>
+      </div>
+      <textarea
+        id="editor"
+        class="editor-textarea"
+        spellcheck="false"
+        placeholder="Select a file from the sidebar to start editing..."
+        disabled
+      ></textarea>
+      <div id="editor-notice" class="editor-notice hidden"></div>
+    </main>
+
+    <!-- Right Pane: PDF Preview & Compiler Log -->
+    <section class="pane preview-pane" aria-label="PDF preview">
+      <div class="pane-header preview-toolbar">
+        <div class="toolbar-left">
+          <button id="compile-btn" class="btn btn-primary" type="button">
+            Compile
+          </button>
+          <span id="status-badge" class="status-badge status-idle" aria-live="polite">
+            Idle
+          </span>
+        </div>
+        <button id="toggle-log-btn" class="btn btn-ghost" type="button">
+          Log
+        </button>
+      </div>
+
+      <div class="preview-body">
+        <div id="pdf-placeholder" class="pdf-placeholder">
+          Click <strong>Compile</strong> or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to build the PDF.
+        </div>
+        <iframe id="pdf-viewer" class="pdf-viewer hidden" title="Compiled PDF preview"></iframe>
+      </div>
+
+      <div id="log-panel" class="log-panel hidden">
+        <div class="log-header">
+          <span>Compiler Output</span>
+          <button id="close-log-btn" class="btn btn-ghost btn-small" type="button">Hide</button>
+        </div>
+        <pre id="log-output" class="log-output"></pre>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
