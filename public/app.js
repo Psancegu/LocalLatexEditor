@@ -111,7 +111,23 @@
     pdfViewerEl.src = `/api/pdf?t=${Date.now()}`;
   }
 
+  function clearEditor() {
+    activeFilePath = null;
+    activeFileEditable = false;
+    savedContent = "";
+    activeFileEl.textContent = "No file open";
+    editorEl.value = "";
+    editorEl.disabled = true;
+    showNotice("");
+    updateActiveHighlight();
+    updateDirtyState();
+  }
+
   function updateActiveHighlight() {
+    const rows = fileTreeEl.querySelectorAll(".tree-file-row");
+    for (const row of rows) {
+      row.classList.toggle("active", row.dataset.path === activeFilePath);
+    }
     const buttons = fileTreeEl.querySelectorAll(".tree-file-btn");
     for (const btn of buttons) {
       btn.classList.toggle("active", btn.dataset.path === activeFilePath);
@@ -171,6 +187,10 @@
         dirWrapper.appendChild(childrenEl);
         container.appendChild(dirWrapper);
       } else if (node.type === "file") {
+        const row = document.createElement("div");
+        row.className = "tree-file-row";
+        row.dataset.path = node.path;
+
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tree-file-btn";
@@ -179,7 +199,21 @@
         btn.title = node.path;
         btn.textContent = node.name;
         btn.addEventListener("click", () => openFile(node.path));
-        container.appendChild(btn);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "tree-delete-btn";
+        delBtn.title = `Delete ${node.path}`;
+        delBtn.setAttribute("aria-label", `Delete ${node.name}`);
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          deleteFile(node.path);
+        });
+
+        row.appendChild(btn);
+        row.appendChild(delBtn);
+        container.appendChild(row);
       }
     }
   }
@@ -295,6 +329,32 @@
     updateDirtyState();
     showNotice("");
     return true;
+  }
+
+  async function deleteFile(filePath) {
+    const confirmed = window.confirm(
+      `Delete "${filePath}" from disk? This cannot be undone.`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/file?path=${encodeURIComponent(filePath)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to delete file (HTTP ${res.status})`);
+      }
+
+      if (activeFilePath === filePath) {
+        clearEditor();
+      }
+      await loadFileTree();
+    } catch (err) {
+      showNotice(`Could not delete "${filePath}": ${err.message}`);
+    }
   }
 
   async function saveAndCompile() {

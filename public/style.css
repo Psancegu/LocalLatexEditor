@@ -198,14 +198,29 @@ body {
   text-overflow: ellipsis;
 }
 
+.tree-file-row {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+}
+
+.tree-file-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.tree-file-row.active {
+  background: rgba(76, 141, 255, 0.2);
+}
+
 .tree-file-btn {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: left;
   border: none;
   background: transparent;
   color: var(--text);
-  padding: 6px 8px;
+  padding: 6px 6px 6px 8px;
   border-radius: 5px;
   font-family: var(--font-mono);
   font-size: 13px;
@@ -215,14 +230,37 @@ body {
   text-overflow: ellipsis;
 }
 
-.tree-file-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-
 .tree-file-btn.active {
-  background: rgba(76, 141, 255, 0.2);
   color: #ffffff;
   font-weight: 600;
+}
+
+.tree-delete-btn {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: 4px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.tree-file-row:hover .tree-delete-btn,
+.tree-file-row:focus-within .tree-delete-btn,
+.tree-file-row.active .tree-delete-btn {
+  opacity: 0.75;
+}
+
+.tree-delete-btn:hover {
+  opacity: 1 !important;
+  background: var(--err-bg);
+  color: var(--err-text);
 }
 
 .tree-empty {

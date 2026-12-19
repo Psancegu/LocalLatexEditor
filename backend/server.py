@@ -79,6 +79,12 @@ def resolve_project_path(project_dir: Path, raw_path: str) -> Path:
     return candidate
 
 
+def _is_protected_path(project_dir: Path, target: Path) -> bool:
+    """Return True if target is inside a protected/hidden/build directory or hidden file."""
+    rel_parts = target.relative_to(project_dir.resolve()).parts
+    return any(part in EXCLUDED_DIRS or part.startswith(".") for part in rel_parts)
+
+
 def _is_excluded_file(path: Path) -> bool:
     name = path.name
     if name.startswith("."):
@@ -192,6 +198,13 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
             return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
 
+    def do_DELETE(self) -> None:
+        parsed = urlsplit(self.path)
+        if parsed.path == "/api/file":
+            self._handle_delete_file(parsed.query)
+            return
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
+
     def _handle_get_files(self) -> None:
         tree, flat_files = build_file_tree(self.server.project_dir)
         self._send_json(
@@ -294,6 +307,50 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                 "bytes": len(content.encode("utf-8")),
             },
         )
+
+    def _handle_delete_file(self, query_string: str) -> None:
+        params = parse_qs(query_string, keep_blank_values=True)
+        raw_path = params.get("path", [""])[0]
+        if not raw_path:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Missing 'path' query parameter."}
+            )
+            return
+
+        try:
+            target = resolve_project_path(self.server.project_dir, raw_path)
+        except PathValidationError as exc:
+            self._send_json(exc.status, {"error": str(exc)})
+            return
+
+        if _is_protected_path(self.server.project_dir, target):
+            self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {"error": "Cannot delete protected or build files."},
+            )
+            return
+
+        if not target.exists():
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "File not found."})
+            return
+        if target.is_dir():
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Deleting directories is not supported."},
+            )
+            return
+
+        try:
+            target.unlink()
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Failed to delete file: {exc.strerror or exc}"},
+            )
+            return
+
+        rel_path = target.relative_to(self.server.project_dir.resolve()).as_posix()
+        self._send_json(HTTPStatus.OK, {"ok": True, "deleted": rel_path})
 
     def _handle_post_compile(self) -> None:
         if not self.server.compile_lock.acquire(blocking=False):
