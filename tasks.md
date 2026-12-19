@@ -65,3 +65,24 @@ Build the project incrementally with **Python (standard library)** on the backen
   - `Ctrl + Enter` shortcut to save and compile.
 - [x] Match the editor colors with the existing UI theme in `public/style.css`.
 - [x] Test editing, scrolling, copy/paste, and compiling on a multi-file `.tex` document.
+
+## Phase 8: Create Blank Files from the Sidebar
+- [x] Add a **New File** button in the sidebar toolbar that prompts for a filename/relative path (supporting `.tex`, `.bib`, `.sty`, `.cls`, and other text/LaTeX extensions).
+- [x] Add `POST /api/file/create` (or extend `POST /api/file` with a `create_only` / `overwrite: false` flag) in `backend/server.py` using `Path.resolve()` validation to block directory traversal and reject existing files.
+- [x] Create parent subdirectories if needed (inside `--project`, excluding `.build/`) and open the newly created empty file in the editor.
+- [x] Refresh the file tree and preserve folder expand/collapse state.
+
+## Phase 9: Project Launcher Screen (`start.sh` Flow)
+- [ ] Update `start.sh` so it passes the target directory to the backend/launcher (supporting both a launcher mode and direct CLI overrides if needed).
+- [ ] Add backend endpoints to inspect project state and initialize it safely:
+  - `GET /api/project/status` (checks whether the target folder exists, is empty, or already has `main.tex`).
+  - `POST /api/project/init` accepting `mode`:
+    - `"blank"`: creates an empty `main.tex` (without overwriting existing files unless explicitly allowed).
+    - `"sample"`: copies `sample-project/` contents into the target directory.
+    - `"open"`: performs no filesystem writes.
+- [ ] Build a minimal startup/launcher view in `public/` shown before entering the 3-pane editor when launched via `start.sh`, with three clear buttons:
+  - **Create Blank Project** (empty `main.tex`)
+  - **Create Sample Project** (copies `sample-project`)
+  - **Open Project** (enters editor untouched)
+- [ ] Handle edge cases cleanly: non-existent target directory, permission errors, and accidental overwrites (show a confirmation if `main.tex` already exists when choosing blank/sample).
+- [ ] Update `README.md` Quick Start instructions to document the `start.sh` launcher workflow alongside the direct `python3 backend/server.py` command.

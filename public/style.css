@@ -163,6 +163,50 @@ body {
 }
 
 /* Sidebar */
+.sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.new-file-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+}
+
+.new-file-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-editor);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  outline: none;
+}
+
+.new-file-input:focus {
+  border-color: var(--accent);
+}
+
+.new-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.new-file-error {
+  color: var(--err-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .root-drop-zone {
   margin: 8px 8px 0;
   padding: 7px 10px;

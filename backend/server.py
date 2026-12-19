@@ -199,6 +199,9 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/file":
             self._handle_post_file()
             return
+        if parsed.path == "/api/file/create":
+            self._handle_post_create_file()
+            return
         if parsed.path == "/api/move":
             self._handle_post_move()
             return
@@ -314,6 +317,88 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                 "ok": True,
                 "path": rel_path,
                 "bytes": len(content.encode("utf-8")),
+            },
+        )
+
+    def _handle_post_create_file(self) -> None:
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        raw_path = payload.get("path")
+        content = payload.get("content", "")
+
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Field 'path' must be a non-empty string."},
+            )
+            return
+        if raw_path.endswith("/") or raw_path.endswith("\\"):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Path must be a file path, not a directory."},
+            )
+            return
+        if not isinstance(content, str):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Field 'content' must be a string."},
+            )
+            return
+
+        try:
+            target = resolve_project_path(self.server.project_dir, raw_path)
+        except PathValidationError as exc:
+            self._send_json(exc.status, {"error": str(exc)})
+            return
+
+        if _is_protected_path(self.server.project_dir, target):
+            self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {"error": "Cannot create files inside protected, hidden, or build paths."},
+            )
+            return
+
+        if _is_excluded_file(target):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Cannot create hidden or LaTeX build artifact files."},
+            )
+            return
+
+        project_root = self.server.project_dir.resolve()
+        rel_path = target.relative_to(project_root).as_posix()
+
+        if target.exists():
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error": f"File already exists: {rel_path}"},
+            )
+            return
+
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as fh:
+                fh.write(content)
+        except FileExistsError:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error": f"Path conflict: {rel_path}"},
+            )
+            return
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Failed to create file: {exc.strerror or exc}"},
+            )
+            return
+
+        self._send_json(
+            HTTPStatus.CREATED,
+            {
+                "ok": True,
+                "path": rel_path,
             },
         )
 

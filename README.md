@@ -22,6 +22,13 @@ A lightweight, local-first web editor for **TeX Live** on Linux, built with **va
 - **Compiler switcher:** Toggle between **`pdflatex`** and **`lualatex`** directly from the toolbar before compiling (`latexmk -pdf` vs. `latexmk -lualatex`).
 - **LaTeX syntax highlighting:** Replace the plain `<textarea>` with a lightweight syntax-highlighted editor (e.g., CodeMirror) supporting LaTeX commands, comments, and math environments while keeping `Ctrl + Enter` compilation.
 
+## Features (MVP v3)
+
+- **Create blank LaTeX files:** Add new empty files directly from the sidebar (`.tex`, `.bib`, `.sty`, `.cls`, or any other LaTeX-related file) with path validation and automatic tree refresh.
+- **Project launcher on startup (`start.sh`):** When launching `start.sh` with a target directory, open a lightweight startup screen first with three actions:
+  - **Blank project:** Creates an empty `main.tex` in the target directory and opens the editor.
+  - **Create sample project:** Copies the included `sample-project` files into the target directory and opens the editor.
+  - **Open project:** Opens the editor directly against the target directory without modifying existing files.
 
 ## Architecture
 

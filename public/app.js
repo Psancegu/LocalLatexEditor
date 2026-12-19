@@ -2,6 +2,11 @@
   "use strict";
 
   const projectNameEl = document.getElementById("project-name");
+  const newFileBtn = document.getElementById("new-file-btn");
+  const newFileFormEl = document.getElementById("new-file-form");
+  const newFileInputEl = document.getElementById("new-file-input");
+  const cancelNewFileBtn = document.getElementById("cancel-new-file-btn");
+  const newFileErrorEl = document.getElementById("new-file-error");
   const rootDropZoneEl = document.getElementById("root-drop-zone");
   const fileTreeEl = document.getElementById("file-tree");
   const refreshFilesBtn = document.getElementById("refresh-files-btn");
@@ -445,6 +450,72 @@
     return true;
   }
 
+  function openNewFileForm() {
+    newFileErrorEl.textContent = "";
+    newFileErrorEl.classList.add("hidden");
+    newFileInputEl.value = "";
+    newFileFormEl.classList.remove("hidden");
+    newFileInputEl.focus();
+  }
+
+  function closeNewFileForm() {
+    newFileFormEl.classList.add("hidden");
+    newFileInputEl.value = "";
+    newFileErrorEl.textContent = "";
+    newFileErrorEl.classList.add("hidden");
+  }
+
+  function expandAncestors(relPath) {
+    const parts = relPath.split("/");
+    let changed = false;
+    let prefix = "";
+    for (let i = 0; i < parts.length - 1; i++) {
+      prefix = prefix ? `${prefix}/${parts[i]}` : parts[i];
+      if (collapsedDirs.has(prefix)) {
+        collapsedDirs.delete(prefix);
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveCollapsedDirs();
+    }
+  }
+
+  async function createNewFile(rawPath) {
+    const trimmed = rawPath.trim();
+    if (!trimmed) {
+      newFileErrorEl.textContent = "Enter a file name or relative path.";
+      newFileErrorEl.classList.remove("hidden");
+      newFileInputEl.focus();
+      return;
+    }
+
+    newFileErrorEl.textContent = "";
+    newFileErrorEl.classList.add("hidden");
+
+    try {
+      const res = await fetch("/api/file/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to create file (HTTP ${res.status})`);
+      }
+
+      closeNewFileForm();
+      expandAncestors(data.path);
+      await loadFileTree();
+      await openFile(data.path);
+      editorEl.focus();
+    } catch (err) {
+      newFileErrorEl.textContent = err.message;
+      newFileErrorEl.classList.remove("hidden");
+      newFileInputEl.focus();
+    }
+  }
+
   async function deleteFile(filePath) {
     const confirmed = window.confirm(
       `Delete "${filePath}" from disk? This cannot be undone.`
@@ -581,6 +652,30 @@
 
   compilerSelectEl.addEventListener("change", () => {
     saveSelectedCompiler(compilerSelectEl.value);
+  });
+
+  newFileBtn.addEventListener("click", () => {
+    if (newFileFormEl.classList.contains("hidden")) {
+      openNewFileForm();
+    } else {
+      closeNewFileForm();
+    }
+  });
+
+  cancelNewFileBtn.addEventListener("click", () => {
+    closeNewFileForm();
+  });
+
+  newFileInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeNewFileForm();
+    }
+  });
+
+  newFileFormEl.addEventListener("submit", (e) => {
+    e.preventDefault();
+    createNewFile(newFileInputEl.value);
   });
 
   refreshFilesBtn.addEventListener("click", () => {
