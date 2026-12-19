@@ -1,7 +1,9 @@
-\documentclass{article}
+\documentclass[11pt]{article}
 \usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
 
-\title{Local LaTeX Editor — Sample Document}
+\title{Local LaTeX Editor --- Multi-File Sample Project}
 \author{Local User}
 \date{\today}
 
@@ -9,7 +11,10 @@
 
 \maketitle
 
-\section{Introduction}
-This is a minimal sample document for verifying local \LaTeX{} compilation with \texttt{latexmk}.
+\input{sections/intro}
+\input{sections/methodology}
+
+\bibliographystyle{plain}
+\bibliography{references}
 
 \end{document}

@@ -1,0 +1,18 @@
+\section{Workflow \& Verification}
+Edits made in nested files (such as \texttt{sections/methodology.tex}) are
+saved locally and automatically picked up by \texttt{latexmk} when compiling
+\texttt{main.tex} into \texttt{.build/main.pdf}.
+
+\begin{equation}
+  E = mc^2
+\end{equation}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{images/diagram.png}
+  \caption{Sample raster image loaded from \texttt{images/diagram.png}.}
+  \label{fig:sample-diagram}
+\end{figure}
+
+Figure~\ref{fig:sample-diagram} confirms that relative image paths resolve
+correctly while auxiliary build files stay isolated inside \texttt{.build/}.
