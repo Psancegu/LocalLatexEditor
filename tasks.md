@@ -13,10 +13,10 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Handle missing `--project` paths and busy ports with clear console error messages instead of raw tracebacks.
 - [x] Verify the exact Quick Start CLI works: `python3 backend/server.py --project ./sample-project --port 8000`.
 - [x] Serve static files from `public/` (`index.html`, `style.css`, `app.js`).
-- [ ] Add path validation helper using `pathlib.Path.resolve()` to block directory traversal outside `--project`.
-- [ ] Implement `GET /api/files` returning the file tree (excluding `.build/` and hidden/build artifacts).
-- [ ] Implement `GET /api/file?path=...` to read UTF-8 text files safely.
-- [ ] Implement `POST /api/file` to write edits back to disk safely.
+- [x] Add path validation helper using `pathlib.Path.resolve()` to block directory traversal outside `--project`.
+- [x] Implement `GET /api/files` returning the file tree (excluding `.build/` and hidden/build artifacts).
+- [x] Implement `GET /api/file?path=...` to read UTF-8 text files safely.
+- [x] Implement `POST /api/file` to write edits back to disk safely.
 - [ ] Implement `POST /api/compile`:
   - Guard with a `threading.Lock` (return `409 Conflict` or busy status if a compile is already running).
   - Run `latexmk -pdf -interaction=nonstopmode -outdir=.build main.tex` with `cwd=project_dir` and a reasonable timeout.

@@ -5,17 +5,137 @@ from __future__ import annotations
 
 import argparse
 import errno
+import json
 import mimetypes
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
+MAX_REQUEST_BYTES = 10 * 1024 * 1024  # 10 MB
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = REPO_ROOT / "public"
+
+EXCLUDED_DIRS = {".build", "__pycache__", ".git", ".venv"}
+EXCLUDED_SUFFIXES = {
+    ".aux",
+    ".log",
+    ".fdb_latexmk",
+    ".fls",
+    ".out",
+    ".toc",
+    ".lof",
+    ".lot",
+    ".bbl",
+    ".blg",
+    ".nav",
+    ".snm",
+    ".vrb",
+    ".synctex.gz",
+    ".pdf",
+}
+
+
+class PathValidationError(Exception):
+    """Raised when a requested path is invalid or escapes the project root."""
+
+    def __init__(self, message: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def resolve_project_path(project_dir: Path, raw_path: str) -> Path:
+    """Resolve a relative path safely inside project_dir, blocking traversal."""
+    if not raw_path or "\x00" in raw_path:
+        raise PathValidationError("Invalid file path.", HTTPStatus.BAD_REQUEST)
+
+    rel = Path(raw_path)
+    if rel.is_absolute():
+        raise PathValidationError(
+            "Absolute paths are not allowed.", HTTPStatus.FORBIDDEN
+        )
+
+    root = project_dir.resolve()
+    candidate = (root / rel).resolve()
+
+    if not candidate.is_relative_to(root):
+        raise PathValidationError(
+            "Access denied: path escapes project directory.", HTTPStatus.FORBIDDEN
+        )
+    if candidate == root:
+        raise PathValidationError(
+            "Path must refer to a file inside the project directory.",
+            HTTPStatus.BAD_REQUEST,
+        )
+    return candidate
+
+
+def _is_excluded_file(path: Path) -> bool:
+    name = path.name
+    if name.startswith("."):
+        return True
+    if name.endswith(".synctex.gz"):
+        return True
+    return path.suffix.lower() in EXCLUDED_SUFFIXES
+
+
+def build_file_tree(project_dir: Path) -> tuple[list[dict], list[str]]:
+    """Build a sorted file tree and flat file list for project_dir."""
+    root = project_dir.resolve()
+    flat_files: list[str] = []
+
+    def walk(directory: Path) -> list[dict]:
+        entries: list[dict] = []
+        try:
+            children = sorted(
+                directory.iterdir(),
+                key=lambda p: (not p.is_dir(), p.name.lower()),
+            )
+        except OSError:
+            return entries
+
+        for entry in children:
+            if entry.name.startswith("."):
+                continue
+            try:
+                resolved = entry.resolve()
+            except OSError:
+                continue
+            if not resolved.is_relative_to(root):
+                continue
+
+            rel_posix = entry.relative_to(root).as_posix()
+
+            if entry.is_dir():
+                if entry.name in EXCLUDED_DIRS:
+                    continue
+                sub_entries = walk(entry)
+                entries.append(
+                    {
+                        "name": entry.name,
+                        "path": rel_posix,
+                        "type": "dir",
+                        "children": sub_entries,
+                    }
+                )
+            elif entry.is_file():
+                if _is_excluded_file(entry):
+                    continue
+                flat_files.append(rel_posix)
+                entries.append(
+                    {
+                        "name": entry.name,
+                        "path": rel_posix,
+                        "type": "file",
+                    }
+                )
+        return entries
+
+    tree = walk(root)
+    return tree, flat_files
 
 
 class LocalLatexServer(ThreadingHTTPServer):
@@ -35,13 +155,171 @@ class LocalLatexServer(ThreadingHTTPServer):
 
 
 class LocalLatexHandler(BaseHTTPRequestHandler):
-    """HTTP request handler serving static files from public/."""
+    """HTTP request handler serving static files and local project APIs."""
 
     server: LocalLatexServer
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
+        if parsed.path == "/api/files":
+            self._handle_get_files()
+            return
+        if parsed.path == "/api/file":
+            self._handle_get_file(parsed.query)
+            return
+        if parsed.path.startswith("/api/"):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
+            return
         self._serve_static(parsed.path)
+
+    def do_POST(self) -> None:
+        parsed = urlsplit(self.path)
+        if parsed.path == "/api/file":
+            self._handle_post_file()
+            return
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "API endpoint not found."})
+
+    def _handle_get_files(self) -> None:
+        tree, flat_files = build_file_tree(self.server.project_dir)
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "project": self.server.project_dir.name,
+                "tree": tree,
+                "files": flat_files,
+            },
+        )
+
+    def _handle_get_file(self, query_string: str) -> None:
+        params = parse_qs(query_string, keep_blank_values=True)
+        raw_path = params.get("path", [""])[0]
+        if not raw_path:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Missing 'path' query parameter."}
+            )
+            return
+
+        try:
+            target = resolve_project_path(self.server.project_dir, raw_path)
+        except PathValidationError as exc:
+            self._send_json(exc.status, {"error": str(exc)})
+            return
+
+        if not target.exists() or not target.is_file():
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "File not found."})
+            return
+
+        try:
+            content = target.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            self._send_json(
+                HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                {"error": "File is not valid UTF-8 text."},
+            )
+            return
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Failed to read file: {exc.strerror or exc}"},
+            )
+            return
+
+        rel_path = target.relative_to(self.server.project_dir.resolve()).as_posix()
+        self._send_json(HTTPStatus.OK, {"path": rel_path, "content": content})
+
+    def _handle_post_file(self) -> None:
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        raw_path = payload.get("path")
+        content = payload.get("content")
+
+        if not isinstance(raw_path, str) or not raw_path:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Field 'path' must be a non-empty string."}
+            )
+            return
+        if not isinstance(content, str):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Field 'content' must be a string."}
+            )
+            return
+
+        try:
+            target = resolve_project_path(self.server.project_dir, raw_path)
+        except PathValidationError as exc:
+            self._send_json(exc.status, {"error": str(exc)})
+            return
+
+        if target.exists() and target.is_dir():
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Target path is a directory."}
+            )
+            return
+        if not target.parent.is_dir():
+            self._send_json(
+                HTTPStatus.NOT_FOUND, {"error": "Parent directory does not exist."}
+            )
+            return
+
+        try:
+            target.write_text(content, encoding="utf-8")
+        except OSError as exc:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"Failed to write file: {exc.strerror or exc}"},
+            )
+            return
+
+        rel_path = target.relative_to(self.server.project_dir.resolve()).as_posix()
+        self._send_json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "path": rel_path,
+                "bytes": len(content.encode("utf-8")),
+            },
+        )
+
+    def _read_json_body(self) -> dict | None:
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            self._send_json(
+                HTTPStatus.LENGTH_REQUIRED, {"error": "Missing Content-Length header."}
+            )
+            return None
+
+        try:
+            length = int(raw_length)
+        except ValueError:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length header."}
+            )
+            return None
+
+        if length < 0 or length > MAX_REQUEST_BYTES:
+            self._send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                {"error": "Request body is too large."},
+            )
+            return None
+
+        raw_body = self.rfile.read(length)
+        try:
+            data = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "Request body must be valid JSON."}
+            )
+            return None
+
+        if not isinstance(data, dict):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST, {"error": "JSON body must be an object."}
+            )
+            return None
+        return data
 
     def _serve_static(self, url_path: str) -> None:
         rel = unquote(url_path).lstrip("/")
@@ -75,6 +353,15 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _send_json(self, status: HTTPStatus, payload: dict) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _send_text(self, status: HTTPStatus, message: str) -> None:
         body = message.encode("utf-8")
