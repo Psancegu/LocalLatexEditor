@@ -7,7 +7,44 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Startup Project Launcher (shown when started via start.sh / --launcher) -->
+  <div id="launcher-screen" class="launcher-screen hidden" role="dialog" aria-modal="true" aria-labelledby="launcher-title">
+    <div class="launcher-card">
+      <div class="launcher-header">
+        <h1 id="launcher-title" class="launcher-title">Local LaTeX Editor</h1>
+        <p class="launcher-subtitle">Choose how to initialize or open your project directory.</p>
+      </div>
+
+      <div class="launcher-target">
+        <div class="launcher-target-row">
+          <span class="launcher-target-label">Target folder</span>
+          <span id="launcher-status-pill" class="status-badge status-idle">Checking...</span>
+        </div>
+        <code id="launcher-path" class="launcher-path"></code>
+      </div>
+
+      <div id="launcher-error" class="launcher-error hidden" role="alert"></div>
+
+      <div class="launcher-actions">
+        <button id="launcher-blank-btn" class="launcher-btn" type="button">
+          <span class="launcher-btn-title">Create Blank Project</span>
+          <span id="launcher-blank-desc" class="launcher-btn-desc">Creates an empty <code>main.tex</code> and opens the editor.</span>
+        </button>
+
+        <button id="launcher-sample-btn" class="launcher-btn" type="button">
+          <span class="launcher-btn-title">Create Sample Project</span>
+          <span id="launcher-sample-desc" class="launcher-btn-desc">Copies the multi-file sample project (<code>\input{}</code>, BibTeX, image) into this folder.</span>
+        </button>
+
+        <button id="launcher-open-btn" class="launcher-btn launcher-btn-primary" type="button">
+          <span class="launcher-btn-title">Open Project</span>
+          <span id="launcher-open-desc" class="launcher-btn-desc">Opens the editor directly without modifying existing files.</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell">
     <!-- Left Pane: File Sidebar -->
     <aside class="pane sidebar" aria-label="Project files">
       <div class="pane-header">

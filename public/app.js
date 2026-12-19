@@ -1,6 +1,17 @@
 (() => {
   "use strict";
 
+  const launcherScreenEl = document.getElementById("launcher-screen");
+  const launcherPathEl = document.getElementById("launcher-path");
+  const launcherStatusPillEl = document.getElementById("launcher-status-pill");
+  const launcherErrorEl = document.getElementById("launcher-error");
+  const launcherBlankBtn = document.getElementById("launcher-blank-btn");
+  const launcherSampleBtn = document.getElementById("launcher-sample-btn");
+  const launcherOpenBtn = document.getElementById("launcher-open-btn");
+  const launcherSampleDescEl = document.getElementById("launcher-sample-desc");
+  const launcherOpenDescEl = document.getElementById("launcher-open-desc");
+  const appShellEl = document.getElementById("app-shell");
+
   const projectNameEl = document.getElementById("project-name");
   const newFileBtn = document.getElementById("new-file-btn");
   const newFileFormEl = document.getElementById("new-file-form");
@@ -37,6 +48,159 @@
   let savedContent = "";
   let isCompiling = false;
   let draggedFilePath = null;
+  let launcherBusy = false;
+
+  function isLauncherVisible() {
+    return !launcherScreenEl.classList.contains("hidden");
+  }
+
+  function showLauncherError(message) {
+    if (!message) {
+      launcherErrorEl.textContent = "";
+      launcherErrorEl.classList.add("hidden");
+      return;
+    }
+    launcherErrorEl.textContent = message;
+    launcherErrorEl.classList.remove("hidden");
+  }
+
+  function setLauncherBusy(busy) {
+    launcherBusy = busy;
+    if (busy) {
+      launcherBlankBtn.disabled = true;
+      launcherSampleBtn.disabled = true;
+      launcherOpenBtn.disabled = true;
+    }
+  }
+
+  function renderLauncherStatus(status) {
+    launcherPathEl.textContent = status.path || status.name || "";
+    showLauncherError(status.error || "");
+
+    if (!status.exists) {
+      launcherStatusPillEl.className = "status-badge status-compiling";
+      launcherStatusPillEl.textContent = "New folder";
+    } else if (!status.readable) {
+      launcherStatusPillEl.className = "status-badge status-error";
+      launcherStatusPillEl.textContent = "Unreadable";
+    } else if (status.isEmpty) {
+      launcherStatusPillEl.className = "status-badge status-idle";
+      launcherStatusPillEl.textContent = "Empty folder";
+    } else if (status.hasMainTex) {
+      launcherStatusPillEl.className = "status-badge status-ok";
+      launcherStatusPillEl.textContent = `main.tex found · ${status.fileCount} file${status.fileCount === 1 ? "" : "s"}`;
+    } else {
+      launcherStatusPillEl.className = "status-badge status-compiling";
+      launcherStatusPillEl.textContent = `${status.fileCount} file${status.fileCount === 1 ? "" : "s"} · no main.tex`;
+    }
+
+    launcherBlankBtn.disabled = false;
+    launcherSampleBtn.disabled = Boolean(status.isSampleProject);
+    launcherOpenBtn.disabled = !status.exists || !status.readable;
+
+    if (status.isSampleProject) {
+      launcherSampleDescEl.textContent =
+        "Target folder is already the built-in sample-project. Use Open Project instead.";
+    } else {
+      launcherSampleDescEl.innerHTML =
+        "Copies the multi-file sample project (<code>\\input{}</code>, BibTeX, image) into this folder.";
+    }
+
+    if (!status.exists) {
+      launcherOpenDescEl.textContent =
+        "Folder does not exist yet — choose Blank or Sample to create it.";
+    } else {
+      launcherOpenDescEl.textContent =
+        "Opens the editor directly without modifying existing files.";
+    }
+  }
+
+  async function initProjectFromLauncher(mode, overwrite = false) {
+    if (launcherBusy) {
+      return;
+    }
+
+    showLauncherError("");
+    setLauncherBusy(true);
+
+    try {
+      const res = await fetch("/api/project/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, overwrite }),
+      });
+      const data = await res.json();
+
+      if (res.status === 409 && data.code === "exists" && !overwrite) {
+        const conflictList =
+          Array.isArray(data.conflicts) && data.conflicts.length > 0
+            ? data.conflicts.join(", ")
+            : "main.tex";
+        const confirmed = window.confirm(
+          `${data.error}\n\nConflicting file(s): ${conflictList}\n\nOverwrite existing file(s)?`
+        );
+        launcherBusy = false;
+        if (confirmed) {
+          await initProjectFromLauncher(mode, true);
+          return;
+        }
+        await refreshLauncherStatus();
+        return;
+      }
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Failed to initialize project (HTTP ${res.status})`);
+      }
+
+      launcherBusy = false;
+      launcherScreenEl.classList.add("hidden");
+      appShellEl.classList.remove("hidden");
+      await enterEditor();
+    } catch (err) {
+      launcherBusy = false;
+      await refreshLauncherStatus();
+      showLauncherError(err.message);
+    }
+  }
+
+  async function refreshLauncherStatus() {
+    try {
+      const res = await fetch("/api/project/status");
+      const status = await res.json();
+      if (res.ok) {
+        renderLauncherStatus(status);
+      }
+      return status;
+    } catch (err) {
+      showLauncherError(`Could not inspect target folder: ${err.message}`);
+      return null;
+    }
+  }
+
+  async function enterEditor() {
+    loadSelectedCompiler();
+    await loadFileTree({ openDefault: true });
+    await checkExistingPdf();
+  }
+
+  async function bootstrap() {
+    try {
+      const res = await fetch("/api/project/status");
+      const status = await res.json();
+      if (res.ok && status.launcherPending) {
+        appShellEl.classList.add("hidden");
+        launcherScreenEl.classList.remove("hidden");
+        renderLauncherStatus(status);
+        return;
+      }
+    } catch {
+      // Fall through to editor if status endpoint is unreachable.
+    }
+
+    launcherScreenEl.classList.add("hidden");
+    appShellEl.classList.remove("hidden");
+    await enterEditor();
+  }
 
   function loadSelectedCompiler() {
     try {
@@ -743,8 +907,23 @@
     hideLog();
   });
 
+  launcherBlankBtn.addEventListener("click", () => {
+    initProjectFromLauncher("blank");
+  });
+
+  launcherSampleBtn.addEventListener("click", () => {
+    initProjectFromLauncher("sample");
+  });
+
+  launcherOpenBtn.addEventListener("click", () => {
+    initProjectFromLauncher("open");
+  });
+
   // Global keyboard shortcuts: Ctrl+Enter (Save & Compile), Ctrl+S (Save only)
   document.addEventListener("keydown", (e) => {
+    if (isLauncherVisible()) {
+      return;
+    }
     if (e.ctrlKey && e.key === "Enter") {
       e.preventDefault();
       saveAndCompile();
@@ -784,7 +963,5 @@
     }
   });
 
-  loadSelectedCompiler();
-  loadFileTree({ openDefault: true });
-  checkExistingPdf();
+  bootstrap();
 })();

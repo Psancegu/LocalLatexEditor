@@ -80,9 +80,9 @@ Build the project incrementally with **Python (standard library)** on the backen
     - `"blank"`: creates an empty `main.tex` (without overwriting existing files unless explicitly allowed).
     - `"sample"`: copies `sample-project/` contents into the target directory.
     - `"open"`: performs no filesystem writes.
-- [ ] Build a minimal startup/launcher view in `public/` shown before entering the 3-pane editor when launched via `start.sh`, with three clear buttons:
+- [x] Build a minimal startup/launcher view in `public/` shown before entering the 3-pane editor when launched via `start.sh`, with three clear buttons:
   - **Create Blank Project** (empty `main.tex`)
   - **Create Sample Project** (copies `sample-project`)
   - **Open Project** (enters editor untouched)
-- [ ] Handle edge cases cleanly: non-existent target directory, permission errors, and accidental overwrites (show a confirmation if `main.tex` already exists when choosing blank/sample).
-- [ ] Update `README.md` Quick Start instructions to document the `start.sh` launcher workflow alongside the direct `python3 backend/server.py` command.
+- [x] Handle edge cases cleanly: non-existent target directory, permission errors, and accidental overwrites (show a confirmation if `main.tex` already exists when choosing blank/sample).
+- [x] Update `README.md` Quick Start instructions to document the `start.sh` launcher workflow alongside the direct `python3 backend/server.py` command.
