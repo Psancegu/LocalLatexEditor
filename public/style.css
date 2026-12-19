@@ -345,6 +345,26 @@ body {
   gap: 10px;
 }
 
+.compiler-select {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.compiler-select:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.compiler-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .status-badge {
   display: inline-flex;
   align-items: center;

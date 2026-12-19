@@ -50,12 +50,12 @@ Build the project incrementally with **Python (standard library)** on the backen
 - [x] Implement drag-and-drop (or a quick move menu) in the sidebar so users can move files between folders and the project root, then refresh the tree.
 
 ## Phase 6: Compiler Switcher (`pdflatex` / `lualatex`)
-- [ ] Check in `backend/server.py` that `lualatex` is available on the system and return a clear error if the user selects it without having it installed.
-- [ ] Update `POST /api/compile` to accept an optional `compiler` field (`"pdflatex"` or `"lualatex"`), strictly allowlisted:
+- [x] Check in `backend/server.py` that `lualatex` is available on the system and return a clear error if the user selects it without having it installed.
+- [x] Update `POST /api/compile` to accept an optional `compiler` field (`"pdflatex"` or `"lualatex"`), strictly allowlisted:
   - `pdflatex` -> `latexmk -pdf -interaction=nonstopmode -outdir=.build main.tex`
   - `lualatex` -> `latexmk -lualatex -interaction=nonstopmode -outdir=.build main.tex`
-- [ ] Add a compiler selector dropdown/toggle button next to the **Compile** button in `public/index.html` and send the selected compiler from `public/app.js`.
-- [ ] Persist the selected compiler in `localStorage` so it stays selected across page reloads.
+- [x] Add a compiler selector dropdown/toggle button next to the **Compile** button in `public/index.html` and send the selected compiler from `public/app.js`.
+- [x] Persist the selected compiler in `localStorage` so it stays selected across page reloads.
 
 ## Phase 7: LaTeX Syntax Highlighting
 - [ ] Choose a lightweight, bundler-free highlighting approach (recommended: **CodeMirror** loaded from a local vendor file in `public/vendor/` to stay 100% offline, or a simple transparent `<textarea>` + highlighted `<pre>` overlay).

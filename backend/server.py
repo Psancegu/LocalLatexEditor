@@ -7,6 +7,7 @@ import argparse
 import errno
 import json
 import mimetypes
+import shutil
 import subprocess
 import sys
 import threading
@@ -22,6 +23,11 @@ COMPILE_TIMEOUT_SECONDS = 60
 LOG_TAIL_CHARS = 16000
 MAIN_TEX_FILE = "main.tex"
 BUILD_DIR_NAME = ".build"
+DEFAULT_COMPILER = "pdflatex"
+ALLOWED_COMPILERS: dict[str, list[str]] = {
+    "pdflatex": ["-pdf"],
+    "lualatex": ["-lualatex"],
+}
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = REPO_ROOT / "public"
 
@@ -454,12 +460,58 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         )
 
     def _handle_post_compile(self) -> None:
+        payload = self._read_optional_json_body()
+        if payload is None:
+            return
+
+        compiler = payload.get("compiler", DEFAULT_COMPILER)
+        if not isinstance(compiler, str) or compiler not in ALLOWED_COMPILERS:
+            allowed = ", ".join(ALLOWED_COMPILERS.keys())
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {
+                    "ok": False,
+                    "returncode": -1,
+                    "error": f"Unsupported compiler '{compiler}'. Allowed values: {allowed}.",
+                    "log": "",
+                },
+            )
+            return
+
+        if shutil.which("latexmk") is None:
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {
+                    "ok": False,
+                    "returncode": -1,
+                    "compiler": compiler,
+                    "error": "latexmk not found on PATH. Install TeX Live and latexmk.",
+                    "log": "",
+                },
+            )
+            return
+
+        if shutil.which(compiler) is None:
+            hint = " (e.g. sudo apt install texlive-luatex)" if compiler == "lualatex" else ""
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {
+                    "ok": False,
+                    "returncode": -1,
+                    "compiler": compiler,
+                    "error": f"Compiler '{compiler}' is not installed or not on PATH{hint}.",
+                    "log": "",
+                },
+            )
+            return
+
         if not self.server.compile_lock.acquire(blocking=False):
             self._send_json(
                 HTTPStatus.CONFLICT,
                 {
                     "ok": False,
                     "busy": True,
+                    "compiler": compiler,
                     "error": "Compilation already in progress.",
                 },
             )
@@ -474,6 +526,7 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                     {
                         "ok": False,
                         "returncode": -1,
+                        "compiler": compiler,
                         "error": f"{MAIN_TEX_FILE} not found in project directory.",
                         "log": "",
                     },
@@ -482,7 +535,7 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
 
             cmd = [
                 "latexmk",
-                "-pdf",
+                *ALLOWED_COMPILERS[compiler],
                 "-interaction=nonstopmode",
                 f"-outdir={BUILD_DIR_NAME}",
                 MAIN_TEX_FILE,
@@ -503,6 +556,7 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                     {
                         "ok": False,
                         "returncode": -1,
+                        "compiler": compiler,
                         "error": "latexmk not found on PATH. Install TeX Live and latexmk.",
                         "log": "",
                     },
@@ -515,6 +569,7 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                     {
                         "ok": False,
                         "returncode": -1,
+                        "compiler": compiler,
                         "error": f"Compilation timed out after {COMPILE_TIMEOUT_SECONDS}s.",
                         "log": self._tail_text(partial_out),
                     },
@@ -527,6 +582,7 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
                 {
                     "ok": proc.returncode == 0,
                     "returncode": proc.returncode,
+                    "compiler": compiler,
                     "log": self._tail_text(combined),
                 },
             )
@@ -578,6 +634,12 @@ class LocalLatexHandler(BaseHTTPRequestHandler):
         if len(text) <= LOG_TAIL_CHARS:
             return text
         return "...(truncated)...\n" + text[-LOG_TAIL_CHARS:]
+
+    def _read_optional_json_body(self) -> dict | None:
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None or raw_length.strip() in ("", "0"):
+            return {}
+        return self._read_json_body()
 
     def _read_json_body(self) -> dict | None:
         raw_length = self.headers.get("Content-Length")

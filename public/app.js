@@ -10,6 +10,7 @@
   const editorEl = document.getElementById("editor");
   const editorNoticeEl = document.getElementById("editor-notice");
   const compileBtn = document.getElementById("compile-btn");
+  const compilerSelectEl = document.getElementById("compiler-select");
   const statusBadgeEl = document.getElementById("status-badge");
   const pdfViewerEl = document.getElementById("pdf-viewer");
   const pdfPlaceholderEl = document.getElementById("pdf-placeholder");
@@ -19,6 +20,8 @@
   const closeLogBtn = document.getElementById("close-log-btn");
 
   const COLLAPSED_STORAGE_KEY = "local-latex-editor:collapsed-dirs";
+  const COMPILER_STORAGE_KEY = "local-latex-editor:compiler";
+  const ALLOWED_COMPILERS = new Set(["pdflatex", "lualatex"]);
 
   let currentProjectName = null;
   let collapsedDirs = new Set();
@@ -27,6 +30,28 @@
   let savedContent = "";
   let isCompiling = false;
   let draggedFilePath = null;
+
+  function loadSelectedCompiler() {
+    try {
+      const saved = window.localStorage.getItem(COMPILER_STORAGE_KEY);
+      if (saved && ALLOWED_COMPILERS.has(saved)) {
+        compilerSelectEl.value = saved;
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  function saveSelectedCompiler(compiler) {
+    if (!ALLOWED_COMPILERS.has(compiler)) {
+      return;
+    }
+    try {
+      window.localStorage.setItem(COMPILER_STORAGE_KEY, compiler);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
 
   function clearDropIndicators() {
     rootDropZoneEl.classList.remove("drop-target");
@@ -467,15 +492,24 @@
       return;
     }
 
+    const compiler = ALLOWED_COMPILERS.has(compilerSelectEl.value)
+      ? compilerSelectEl.value
+      : "pdflatex";
+
     isCompiling = true;
     compileBtn.disabled = true;
+    compilerSelectEl.disabled = true;
     setStatus("compiling", "Compiling...");
     showNotice("");
 
     try {
       await saveCurrentFile();
 
-      const res = await fetch("/api/compile", { method: "POST" });
+      const res = await fetch("/api/compile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ compiler }),
+      });
       const data = await res.json();
 
       if (res.status === 409) {
@@ -500,6 +534,7 @@
     } finally {
       isCompiling = false;
       compileBtn.disabled = false;
+      compilerSelectEl.disabled = false;
     }
   }
 
@@ -516,6 +551,10 @@
 
   compileBtn.addEventListener("click", () => {
     saveAndCompile();
+  });
+
+  compilerSelectEl.addEventListener("change", () => {
+    saveSelectedCompiler(compilerSelectEl.value);
   });
 
   refreshFilesBtn.addEventListener("click", () => {
@@ -618,6 +657,7 @@
     }
   });
 
+  loadSelectedCompiler();
   loadFileTree({ openDefault: true });
   checkExistingPdf();
 })();
